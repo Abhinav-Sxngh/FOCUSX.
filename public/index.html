@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOCUSX</title><style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#F5F7F5;font:15px/1.5 Inter,"Segoe UI",sans-serif}
+nav{display:flex;gap:4px;flex-wrap:wrap;background:#080B09;padding:12px;align-items:center}nav b{letter-spacing:.12em;margin-right:20px}
+button,input,select{font:inherit;color:#F5F7F5;background:#101512;border:1px solid #1d2721;border-radius:8px;padding:8px 14px}
+button{cursor:pointer}button:hover,:focus-visible{border-color:#00E5A0}nav button.on{color:#00E5A0}
+main{max-width:1000px;margin:auto;padding:20px}.card{background:#101512;border-radius:14px;padding:18px;margin-top:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.m{color:#89958D}
+#dock{background:radial-gradient(90% 140% at 50% 120%,#00e5a01c,transparent),#080B09;border-radius:20px;padding:20px;text-align:center}
+#dock .row{justify-content:center}#clock{font-size:clamp(48px,11vw,112px);font-weight:200;font-variant-numeric:tabular-nums}
+#go{background:#00E5A0;color:#000;font-weight:600;min-width:120px}
+#dock:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#000}
+.bars{display:flex;gap:10px;align-items:flex-end}.bars div{flex:1;text-align:center;font-size:12px;color:#89958D}.bars i{display:block;background:#00E5A0;border-radius:5px 5px 0 0}
+iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;margin-top:12px}section{display:none}section.on{display:block}
+</style></head><body>
+<nav><b>FOCUSX</b></nav>
+<main>
+<div id="dock"><div class="row"><select id="mode"><option value="0">Stopwatch</option><option value="25">Pomodoro 25 min</option><option value="c">Countdown</option></select><input id="mins" type="number" min="1" value="45" aria-label="Countdown minutes" style="width:80px"><input id="sub" placeholder="Subject"><input id="note" placeholder="Session note"></div>
+<div id="clock">00:00:00</div>
+<div class="row"><button id="go">Start</button><button id="stop">Stop and save</button><button id="reset">Discard</button><button id="full">Full screen</button></div></div>
+<section id="Dashboard"><h2 id="hi"></h2><div class="m" id="now"></div><div class="card" id="stats"></div><div class="card">Last 7 days (minutes)<div class="bars" id="week"></div></div></section>
+<section id="Lecture"><div class="row card"><input id="url" placeholder="Paste a YouTube lecture link" style="flex:1"><input id="title" placeholder="Lecture title"><button id="load">Load lecture</button></div><div class="m" id="msg">Press Start above to count your study time. If the owner blocked embedding, the player will say the video is unavailable.</div><div id="player"></div><div class="card" id="lectures"></div></section>
+<section id="Analytics"><div class="card" id="subjects"></div><div class="card" id="history"></div></section>
+<section id="Settings"><div class="card row"><label>Name <input id="name"></label><label>Daily goal (hours) <input id="goal" type="number" min="0.5" step="0.5"></label><button id="export">Export data</button><button id="wipe">Reset statistics</button></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let d={name:'Student',goal:4,s:[],l:[],t:{acc:0,start:0}};
+try{d={...d,...JSON.parse(localStorage.getItem('focusx'))}}catch{}
+const save=()=>localStorage.setItem('focusx',JSON.stringify(d));
+const esc=x=>String(x).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const fmt=s=>[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
+const hm=s=>`${Math.floor(s/3600)}h ${Math.floor(s/60%60)}m`;
+const day=x=>new Date(x).toDateString(),sum=a=>a.reduce((n,x)=>n+x.sec,0);
+const target=()=>($('mode').value==='c'?+$('mins').value:+$('mode').value)*60;
+const raw=()=>(d.t.acc+(d.t.start?Date.now()-d.t.start:0))/1000;
+const elapsed=()=>target()?Math.min(raw(),target()):raw();
+function toggle(){if(d.t.start){d.t.acc+=Date.now()-d.t.start;d.t.start=0}else d.t.start=Date.now();Object.assign(d.t,{mode:$('mode').value,mins:$('mins').value,sub:$('sub').value,note:$('note').value});save();tick()}
+function finish(keep){const sec=Math.floor(elapsed());if(keep&&sec>0)d.s.push({sec,at:Date.now(),sub:$('sub').value||'General',note:$('note').value});d.t={acc:0,start:0};$('note').value='';save();render();tick()}
+function tick(){const e=elapsed(),g=target();$('clock').textContent=fmt(g?Math.ceil(g-e):e);$('go').textContent=d.t.start?'Pause':d.t.acc?'Resume':'Start';$('mode').disabled=$('mins').disabled=!!(d.t.start||d.t.acc);$('now').textContent=new Date().toLocaleString();
+if(g&&d.t.start&&e>=g){finish(true);if(window.Notification&&Notification.permission==='granted')new Notification('FOCUSX',{body:'Session complete and saved.'})}}
+function render(){const today=sum(d.s.filter(x=>day(x.at)===day(Date.now()))),days=new Set(d.s.map(x=>day(x.at)));let n=0,c=new Date();if(!days.has(day(c)))c.setDate(c.getDate()-1);while(days.has(day(c))){n++;c.setDate(c.getDate()-1)}
+$('hi').textContent='Welcome back, '+d.name;
+$('stats').textContent=`Today ${hm(today)} (${Math.round(today/(d.goal*36))}% of ${d.goal}h goal). Streak: ${n} days. All time: ${hm(sum(d.s))}. Average session: ${hm(d.s.length?sum(d.s)/d.s.length:0)}.`;
+const w=[...Array(7)].map((_,i)=>{const x=new Date();x.setDate(x.getDate()-6+i);return[x.toLocaleDateString('en',{weekday:'short'}),sum(d.s.filter(s=>day(s.at)===day(x)))/60]}),max=Math.max(1,...w.map(x=>x[1]));
+$('week').innerHTML=w.map(([k,v])=>`<div>${Math.round(v)}<i style="height:${v/max*100}px"></i>${k}</div>`).join('');
+$('history').innerHTML='Session history'+(d.s.slice().reverse().map(x=>`<div>${esc(x.sub)}, ${hm(x.sec)} <span class="m">${new Date(x.at).toLocaleString()} ${esc(x.note)}</span></div>`).join('')||'<div class="m">No sessions yet. Press Start to record one.</div>');
+const by={};d.s.forEach(x=>by[x.sub]=(by[x.sub]||0)+x.sec);$('subjects').innerHTML='Time by subject'+Object.entries(by).map(([k,v])=>`<div>${esc(k)}: ${hm(v)}</div>`).join('');
+$('lectures').innerHTML='Saved lectures<br>'+d.l.map((x,i)=>`<button data-i="${i}">${esc(x.title)}</button>`).join(' ')}
+function play(id){$('player').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0" allow="autoplay;fullscreen;encrypted-media;picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`}
+$('load').onclick=()=>{const u=$('url').value.trim(),id=(u.match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|live)\/)([\w-]{11})/)||[])[1];if(!id){$('msg').textContent='That is not a YouTube video link. Paste a link to a single video.';return}
+d.l=[{id,title:$('title').value||u},...d.l.filter(x=>x.id!==id)].slice(0,30);save();render();play(id)};
+$('lectures').onclick=e=>{const i=e.target.dataset.i;if(i)play(d.l[i].id)};
+$('go').onclick=()=>{window.Notification&&Notification.requestPermission();toggle()};
+$('stop').onclick=()=>finish(true);$('reset').onclick=()=>finish(false);
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('dock').requestFullscreen();
+$('mode').onchange=$('mins').oninput=tick;
+document.onkeydown=e=>{if(/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();toggle()}if(e.key==='f')$('full').click()};
+['name','goal'].forEach(k=>{$(k).value=d[k];$(k).onchange=()=>{d[k]=k==='goal'?Math.max(.5,+$(k).value||4):$(k).value;save();render()}});
+$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)]));a.download='focusx-data.json';a.click()};
+$('wipe').onclick=()=>{const b=$('wipe');if(b.textContent!=='Click again to erase sessions'){b.textContent='Click again to erase sessions';return}d.s=[];b.textContent='Reset statistics';save();render()};
+['Dashboard','Lecture','Analytics','Settings'].forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{document.querySelectorAll('section,nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(p).classList.add('on')};document.querySelector('nav').append(b)});
+document.querySelector('nav button').click();
+for(const k of['mode','mins','sub','note'])if(d.t[k]!=null)$(k).value=d.t[k];
+render();tick();setInterval(tick,250);
+</script></body></html>

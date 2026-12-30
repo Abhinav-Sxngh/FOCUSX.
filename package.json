@@ -1,0 +1,10 @@
+{
+  "name": "focusx",
+  "version": "0.1.0",
+  "description": "Distraction-free study app",
+  "author": "Abhinav",
+  "main": "electron/main.js",
+  "scripts": { "web": "node server.js", "start": "electron .", "dist": "electron-builder --win nsis --publish never" },
+  "devDependencies": { "electron": "45.8.3", "electron-builder": "26.18.0" },
+  "build": { "appId": "com.focusx.app", "productName": "FOCUSX", "files": ["electron/**", "public/**", "server.js"] }
+}
